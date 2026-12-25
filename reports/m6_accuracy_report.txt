@@ -1,0 +1,24 @@
+
+# M6 – Text-to-SQL AI Accuracy Report
+
+**Project:** Tomato Ads Analyst  
+**Module:** M6 – GenAI Text-to-SQL  
+**Test Date:** 25 December 2026
+
+## Test Results
+
+| Metric | Result |
+|---|---:|
+| Total Questions | 20 |
+| Passed | 20 |
+| Failed | 0 |
+| API Errors | 0 |
+| SQL Accuracy | 100.00% |
+
+## Final Status
+
+All 20 AI accuracy test cases passed successfully.
+
+The Text-to-SQL implementation generated and executed SQL queries that matched the expected results across the current test set.
+
+**Status: PASSED**
