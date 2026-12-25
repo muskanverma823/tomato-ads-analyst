@@ -572,6 +572,68 @@ with ai_tab:
                         if value is not None:
                             st.metric("Result value", f"{value:,}" if isinstance(value, (int, float)) else str(value))
 
+                        # Render chart and tabular rows returned by the API.
+                        chart_info = payload.get("chart")
+                        rows = payload.get("rows") or []
+
+                        if chart_info and rows:
+                            result_df = pd.DataFrame(rows)
+
+                            chart_type = chart_info.get("type")
+                            x_col = chart_info.get("x")
+                            y_col = chart_info.get("y")
+
+                            if (
+                                chart_type == "line"
+                                and x_col in result_df.columns
+                                and y_col in result_df.columns
+                            ):
+                                if "year" in result_df.columns and x_col == "week_number":
+                                    result_df = result_df.sort_values(
+                                        ["year", x_col]
+                                    ).copy()
+                                    result_df["period"] = (
+                                        result_df["year"].astype(str)
+                                        + " - Week "
+                                        + result_df[x_col].astype(str)
+                                    )
+                                    x_col = "period"
+
+                                fig = px.line(
+                                    result_df,
+                                    x=x_col,
+                                    y=y_col,
+                                    markers=True,
+                                    title=chart_info.get(
+                                        "title", "Query result trend"
+                                    ),
+                                    labels={
+                                        x_col: chart_info.get("x_label", x_col),
+                                        y_col: chart_info.get("y_label", y_col),
+                                    },
+                                )
+                                fig.update_layout(
+                                    xaxis_title=chart_info.get("x_label", "Period"),
+                                    yaxis_title=chart_info.get("y_label", y_col),
+                                    hovermode="x unified",
+                                )
+                                st.plotly_chart(fig, use_container_width=True)
+
+                            st.subheader("Query results")
+                            st.dataframe(
+                                result_df,
+                                use_container_width=True,
+                                hide_index=True,
+                            )
+
+                        elif rows:
+                            st.subheader("Query results")
+                            st.dataframe(
+                                pd.DataFrame(rows),
+                                use_container_width=True,
+                                hide_index=True,
+                            )
+
                         if sql:
                             with st.expander("View generated SQL"):
                                 st.code(sql, language="sql")
