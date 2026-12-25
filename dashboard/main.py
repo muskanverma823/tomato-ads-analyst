@@ -3,6 +3,7 @@ import streamlit as st
 import duckdb
 import pandas as pd
 import plotly.express as px
+import requests
 from pathlib import Path
 
 # --------------------------------------------------
@@ -16,6 +17,7 @@ st.set_page_config(
 )
 
 DB_PATH = Path(__file__).resolve().parents[1] / "data" / "processed" / "tomato_ads.duckdb"
+AI_API_URL = "https://tomato-ads-analyst.onrender.com/api/ask"
 
 
 @st.cache_resource
@@ -86,9 +88,10 @@ city_filter = selected_city if selected_city != "All Cities" else "All"
 # DASHBOARD TABS
 # --------------------------------------------------
 
-ads_tab, restaurant_tab = st.tabs([
+ads_tab, restaurant_tab, ai_tab = st.tabs([
     "📊 Ads Team Dashboard",
-    "🏪 Restaurant Dashboard"
+    "🏪 Restaurant Dashboard",
+    "🤖 AI Analyst"
 ])
 
 
@@ -511,3 +514,79 @@ with restaurant_tab:
 
 st.sidebar.divider()
 st.sidebar.caption("Tomato Ads Analytics | Assessment Project")
+
+
+# ==================================================
+# AI ANALYST
+# ==================================================
+
+with ai_tab:
+
+    st.header("🤖 Tomato Ads AI Analyst")
+    st.caption(
+        "Ask business questions in plain English. The AI generates a read-only "
+        "SQL query against the Tomato Ads warehouse."
+    )
+
+    st.info(
+        "Examples: What is the total delivered GMV? Which city has the highest CTR? "
+        "What is the Sales ROAS?"
+    )
+
+    with st.form("ai_analyst_form"):
+        user_question = st.text_input(
+            "Ask a question about Tomato Ads",
+            placeholder="e.g. What is the total number of delivered orders?"
+        )
+        submitted = st.form_submit_button("Ask AI Analyst", type="primary")
+
+    if submitted:
+        if not user_question.strip():
+            st.warning("Please enter a business question.")
+        else:
+            with st.spinner("Analyzing your question..."):
+                try:
+                    response = requests.post(
+                        AI_API_URL,
+                        json={"question": user_question.strip()},
+                        headers={"Content-Type": "application/json"},
+                        timeout=120
+                    )
+
+                    if response.status_code != 200:
+                        st.error(
+                            f"AI service returned HTTP {response.status_code}. "
+                            "Please try again in a moment."
+                        )
+                        with st.expander("Technical details"):
+                            st.code(response.text[:2000])
+                    else:
+                        payload = response.json()
+                        answer = payload.get("answer", "No answer was returned.")
+                        value = payload.get("value")
+                        sql = payload.get("sql", "")
+
+                        st.subheader("Answer")
+                        st.success(answer)
+
+                        if value is not None:
+                            st.metric("Result value", f"{value:,}" if isinstance(value, (int, float)) else str(value))
+
+                        if sql:
+                            with st.expander("View generated SQL"):
+                                st.code(sql, language="sql")
+                        else:
+                            st.caption(
+                                "No SQL was executed. The AI may need clarification "
+                                "or may have rejected the request."
+                            )
+
+                except requests.exceptions.Timeout:
+                    st.error(
+                        "The AI service took too long to respond. "
+                        "It may be waking up from sleep; please try again."
+                    )
+                except requests.exceptions.RequestException as error:
+                    st.error(f"Could not connect to the AI service: {error}")
+                except ValueError:
+                    st.error("The AI service returned an invalid response.")
