@@ -1,0 +1,181 @@
+
+project:
+  name: Tomato Ads Analyst
+  database: DuckDB
+  database_path: data/processed/tomato_ads.duckdb
+  description: >
+    Semantic definitions for analysing restaurant advertising,
+    delivered orders, revenue and advertising performance.
+
+query_policy:
+  allowed_tables:
+    - fact_orders
+    - fact_ad_clicks
+    - fact_impressions
+    - fact_sessions
+    - fact_calendar
+    - dim_restaurant
+    - dim_campaign
+    - dim_city
+    - dim_date
+
+  default_date_column: date_key
+  require_date_filter_for_large_queries: true
+  read_only: true
+  allow_multiple_statements: false
+
+  blocked_operations:
+    - INSERT
+    - UPDATE
+    - DELETE
+    - DROP
+    - ALTER
+    - CREATE
+    - TRUNCATE
+    - COPY
+    - ATTACH
+    - DETACH
+    - EXPORT
+    - IMPORT
+    - INSTALL
+    - LOAD
+
+relationships:
+  - from: fact_orders.restaurant_id
+    to: dim_restaurant.restaurant_id
+    type: many_to_one
+
+  - from: fact_ad_clicks.restaurant_id
+    to: dim_restaurant.restaurant_id
+    type: many_to_one
+
+  - from: fact_ad_clicks.campaign_id
+    to: dim_campaign.campaign_id
+    type: many_to_one
+
+  - from: fact_impressions.campaign_id
+    to: dim_campaign.campaign_id
+    type: many_to_one
+
+  - from: dim_campaign.restaurant_id
+    to: dim_restaurant.restaurant_id
+    type: many_to_one
+
+  - from: fact_orders.date_key
+    to: dim_date.date_key
+    type: many_to_one
+
+  - from: fact_ad_clicks.date_key
+    to: dim_date.date_key
+    type: many_to_one
+
+  - from: fact_impressions.date_key
+    to: dim_date.date_key
+    type: many_to_one
+
+metrics:
+  gmv:
+    description: Delivered order item revenue in INR.
+    expression: SUM(items_value_inr)
+    table: fact_orders
+    filters:
+      - status = 'delivered'
+    excludes:
+      - delivery_fee_inr
+      - discount_inr
+
+  delivered_orders:
+    description: Number of completed delivered orders.
+    expression: COUNT(*)
+    table: fact_orders
+    filters:
+      - status = 'delivered'
+
+  ad_spend:
+    description: Total amount paid for Boost clicks in INR.
+    expression: SUM(cost_inr)
+    table: fact_ad_clicks
+
+  ad_clicks:
+    description: Total number of Boost clicks.
+    expression: COUNT(*)
+    table: fact_ad_clicks
+
+  impressions:
+    description: Total number of ad impressions.
+    expression: SUM(impressions)
+    table: fact_impressions
+
+  viewable_impressions:
+    description: Total number of viewable ad impressions.
+    expression: SUM(viewable_impressions)
+    table: fact_impressions
+
+  ctr:
+    description: Primary click-through rate using viewable impressions.
+    expression: clicks / viewable_impressions * 100
+    primary_denominator: viewable_impressions
+    secondary_denominator: impressions
+
+  conventional_ctr:
+    description: Click-through rate using total impressions.
+    expression: clicks / impressions * 100
+
+  aov:
+    description: Average delivered order item value in INR.
+    expression: gmv / delivered_orders
+
+  click_to_order_conversion:
+    description: Attributed delivered orders divided by ad clicks.
+    expression: attributed_delivered_orders / ad_clicks * 100
+    attribution:
+      status: provisional
+      window_days: 7
+      matching:
+        - same_customer_id
+        - same_restaurant_id
+        - click_timestamp_before_order_timestamp
+      exclude_null_customer_ids: true
+      count_orders_once: true
+
+  sales_roas:
+    description: Attributed delivered order revenue divided by ad spend.
+    expression: attributed_revenue / ad_spend
+    interpretation: >
+      Attributed ROAS is not proof of causal incremental revenue.
+
+  incremental_roas:
+    description: Causal incremental revenue divided by ad spend.
+    method:
+      - Difference-in-Differences
+      - Synthetic Control
+    interpretation: >
+      Must use a causal estimate. Never substitute attributed ROAS.
+
+  cancellation_rate:
+    description: Cancelled orders divided by all order attempts.
+    expression: cancelled_orders / total_order_attempts * 100
+
+  payment_failure_rate:
+    description: Payment failures divided by all order attempts.
+    expression: payment_failed_orders / total_order_attempts * 100
+
+business_rules:
+  revenue_basis: delivered_order_items_only
+  exclude_cancelled_orders: true
+  exclude_payment_failed_orders: true
+  week_definition: calendar_week
+  avoid_join_fanout: true
+  aggregate_fact_tables_before_joining: true
+  attribution_is_causal: false
+
+  missing_customer_ids:
+    treatment: exclude_from_customer_level_attribution
+    never_generate_synthetic_ids: true
+
+  causal_analysis:
+    account_for:
+      - rollout_timing
+      - pre_treatment_trends
+      - restaurant_self_selection
+    warn_about_small_number_of_city_clusters: true

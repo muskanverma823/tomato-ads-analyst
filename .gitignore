@@ -1,0 +1,20 @@
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+
+# Environment secrets
+.env
+
+# Raw and processed datasets
+data/raw/
+data/processed/
+
+# Database files
+*.duckdb
+*.wal
+
+# Generated files
+reports/*.csv
+reports/*.parquet
